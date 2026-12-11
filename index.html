@@ -1,0 +1,1087 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DrawCheck | 도면 비교</title>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --card: #ffffff;
+    --border: #d0d5dd;
+    --text: #1a1d21;
+    --muted: #6b7280;
+    --accent: #2563eb;
+    --accent-bg: #eff4ff;
+    --bad: #dc2626;
+    --bad-bg: #fef2f2;
+    --warn: #d97706;
+    --warn-bg: #fffbeb;
+    --ok: #16a34a;
+    --ok-bg: #f0fdf4;
+    --confirm: #7c3aed;
+    --confirm-bg: #f5f3ff;
+    --panel-bg: #f0f2f5;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Noto Sans", "Malgun Gothic", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    margin: 0;
+    padding: 20px 16px 24px;
+    max-width: 960px;
+    margin-inline: auto;
+  }
+
+  /* 헤더 + 설정 버튼 */
+  .app-header {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    margin-bottom: 18px;
+  }
+  h1 { font-size: 21px; margin: 0; }
+  .subtitle { color: var(--muted); font-size: 13px; margin: 2px 0 0; }
+
+  .gear-btn {
+    margin-left: auto;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    width: 38px; height: 38px;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    color: var(--muted);
+    transition: background .15s, color .15s, border-color .15s;
+    flex-shrink: 0;
+  }
+  .gear-btn:hover { background: #f9fafb; color: var(--text); border-color: var(--accent); }
+  .gear-btn svg { width: 20px; height: 20px; }
+  .gear-btn.open { color: var(--accent); border-color: var(--accent); }
+
+  /* 업로드 영역 */
+  .upload-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    margin-bottom: 18px;
+  }
+  @media (max-width: 640px) { .upload-grid { grid-template-columns: 1fr; } }
+
+  .drop-zone {
+    background: var(--card);
+    border: 2px dashed var(--border);
+    border-radius: 10px;
+    padding: 18px 16px;
+    text-align: center;
+    transition: border-color .15s, background .15s;
+    position: relative;
+  }
+  .drop-zone.dragover { border-color: var(--accent); background: var(--accent-bg); }
+  .drop-zone.has-file { border-style: solid; border-color: var(--accent); }
+  .drop-zone .label {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 4px;
+  }
+  .drop-zone .label .badge {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 10px;
+    margin-left: 6px;
+    vertical-align: middle;
+  }
+  .badge.once { background: var(--confirm-bg); color: var(--confirm); }
+  .badge.unsupported { background: #f3f4f6; color: var(--muted); }
+  .badge.example { background: var(--accent-bg); color: var(--accent); }
+  .drop-zone .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .drop-zone input[type=file] { display: none; }
+  .drop-zone .preview-img {
+    max-height: 150px;
+    width: auto;
+    max-width: 100%;
+    border-radius: 6px;
+    margin-top: 8px;
+    object-fit: contain;
+    background: #fafbfc;
+    border: 1px solid var(--border);
+  }
+  .drop-zone .file-info {
+    font-size: 12px;
+    color: var(--text);
+    margin-top: 6px;
+    word-break: break-all;
+  }
+  .drop-zone .example-hint {
+    margin-top: 8px;
+    font-size: 11px;
+    color: var(--muted);
+    background: #f9fafb;
+    border: 1px dashed var(--border);
+    border-radius: 6px;
+    padding: 6px 10px;
+    display: inline-block;
+  }
+  .drop-zone .example-hint code {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 1px 5px;
+    font-size: 11px;
+    color: var(--accent);
+  }
+  .drop-zone .clear-btn {
+    margin-top: 8px;
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px 12px;
+    font-size: 12px;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .drop-zone .clear-btn:hover { background: #f3f4f6; color: var(--text); }
+
+  /* 상태 */
+  .status-line {
+    font-size: 12px;
+    color: var(--muted);
+    margin: 0 0 12px;
+    min-height: 18px;
+  }
+  .status-line.error { color: var(--bad); }
+  .status-line.confirm { color: var(--confirm); }
+
+  /* 결과 */
+  .results { margin-top: 4px; }
+  .results.empty { display: none; }
+  .section-title {
+    font-size: 15px;
+    font-weight: 600;
+    margin: 20px 0 8px;
+    padding-bottom: 5px;
+    border-bottom: 1px solid var(--border);
+  }
+  .section-title:first-child { margin-top: 0; }
+
+  /* 틀린 위치 카드 */
+  .error-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  .error-card {
+    background: var(--bad-bg);
+    border-left: 4px solid var(--bad);
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .error-card.missing {
+    background: var(--warn-bg);
+    border-left-color: var(--warn);
+  }
+  .error-card .ec-title {
+    font-weight: 600;
+    font-size: 14px;
+    margin-bottom: 5px;
+    color: var(--bad);
+  }
+  .error-card.missing .ec-title { color: var(--warn); }
+  .error-card .ec-row {
+    display: flex;
+    gap: 8px;
+    font-size: 13px;
+    flex-wrap: wrap;
+  }
+  .error-card .ec-chip {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 2px 7px;
+  }
+  .error-card .ec-chip .lbl { color: var(--muted); font-size: 10px; }
+  .error-card .ec-how {
+    margin-top: 6px;
+    font-size: 12px;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 9px;
+  }
+  .error-card .ec-how .how-lbl {
+    font-size: 10px;
+    color: var(--muted);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 1px;
+  }
+
+  /* 비교 표 */
+  table.cmp {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--card);
+    border-radius: 8px;
+    overflow: hidden;
+    font-size: 13px;
+  }
+  table.cmp th, table.cmp td {
+    padding: 8px 10px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+  }
+  table.cmp th {
+    background: #f9fafb;
+    color: var(--muted);
+    font-weight: 600;
+    font-size: 11px;
+  }
+  table.cmp tr:last-child td { border-bottom: none; }
+  table.cmp td.verdict {
+    font-weight: 600;
+    text-align: center;
+  }
+  table.cmp td.verdict.ok { color: var(--ok); }
+  table.cmp td.verdict.bad { color: var(--bad); }
+  table.cmp td.verdict.warn { color: var(--warn); }
+  table.cmp td.verdict.confirm { color: var(--confirm); }
+
+  /* 요약 */
+  .summary {
+    background: var(--card);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 13px;
+    margin-top: 8px;
+  }
+  .summary .summary-line { margin-bottom: 3px; }
+  .summary .summary-line:last-child { margin-bottom: 0; }
+  .summary .disclaimer {
+    margin-top: 6px;
+    color: var(--muted);
+    font-size: 11px;
+    border-top: 1px solid var(--border);
+    padding-top: 6px;
+  }
+
+  /* 확인 필요 배너 */
+  .confirm-banner {
+    background: var(--confirm-bg);
+    border: 1px solid var(--confirm);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 13px;
+    color: var(--confirm);
+    margin-bottom: 10px;
+  }
+
+  /* 소스 태그 */
+  .source-tag {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 4px;
+    margin-left: 4px;
+    vertical-align: middle;
+  }
+  .source-tag.auto { background: #dbeafe; color: #1d4ed8; }
+  .source-tag.manual { background: #fef3c7; color: #b45309; }
+  .source-tag.unknown { background: #f3f4f6; color: #6b7280; }
+
+  /* 설정 버튼 / 고급 패널 */
+  .settings-overlay {
+    position: fixed;
+    top: 0; right: 0; bottom: 0; left: 0;
+    background: rgba(0,0,0,0.25);
+    z-index: 90;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .2s;
+  }
+  .settings-overlay.open { opacity: 1; pointer-events: auto; }
+
+  .settings-panel {
+    position: fixed;
+    top: 0; right: 0;
+    width: 340px;
+    max-width: 90vw;
+    height: 100vh;
+    background: var(--card);
+    box-shadow: -4px 0 16px rgba(0,0,0,0.12);
+    z-index: 100;
+    transform: translateX(100%);
+    transition: transform .25s ease;
+    display: flex;
+    flex-direction: column;
+  }
+  .settings-panel.open { transform: translateX(0); }
+
+  .settings-panel .panel-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border);
+    background: #f9fafb;
+  }
+  .settings-panel .panel-header h2 {
+    font-size: 15px;
+    margin: 0;
+    flex: 1;
+  }
+  .settings-panel .panel-close {
+    background: none;
+    border: none;
+    font-size: 22px;
+    color: var(--muted);
+    cursor: pointer;
+    padding: 0 4px;
+    line-height: 1;
+  }
+  .settings-panel .panel-close:hover { color: var(--text); }
+
+  .settings-panel .panel-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px 16px;
+  }
+  .settings-panel .panel-body .settings-section {
+    margin-bottom: 18px;
+  }
+  .settings-panel .settings-section h3 {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin: 0 0 8px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--border);
+  }
+  .settings-panel .settings-section p.help {
+    font-size: 11px;
+    color: var(--muted);
+    margin: 0 0 8px;
+  }
+
+  .setting-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 7px;
+    font-size: 13px;
+  }
+  .setting-row label { flex: 1; color: var(--text); }
+  .setting-row input[type=text], .setting-row input[type=number] {
+    width: 90px;
+    padding: 5px 7px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 13px;
+    color: var(--text);
+    background: #fff;
+  }
+  .setting-row input[type=text]:focus, .setting-row input[type=number]:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-bg);
+  }
+  .setting-row select {
+    padding: 5px 7px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 12px;
+    color: var(--text);
+    background: #fff;
+  }
+  .setting-row .unit-input { width: 60px; }
+
+  .manual-item {
+    background: #f9fafb;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+  }
+  .manual-item .mi-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  .manual-item .mi-name {
+    font-weight: 600;
+    font-size: 13px;
+    flex: 1;
+  }
+  .manual-item .mi-delete {
+    background: none;
+    border: none;
+    color: var(--bad);
+    cursor: pointer;
+    font-size: 16px;
+    padding: 0 2px;
+  }
+  .manual-item .mi-delete:hover { color: #b91c1c; }
+  .manual-item .mi-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    margin-top: 4px;
+  }
+  .manual-item .mi-row input[type=number] {
+    width: 72px;
+    padding: 4px 6px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    font-size: 12px;
+    color: var(--text);
+    background: #fff;
+  }
+  .manual-item .mi-row input[type=number]:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  .manual-item .mi-row select {
+    padding: 4px 6px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    font-size: 11px;
+    color: var(--text);
+    background: #fff;
+  }
+
+  .btn-add {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    padding: 5px 11px;
+    font-size: 12px;
+    cursor: pointer;
+    margin-top: 4px;
+  }
+  .btn-add:hover { background: #1d4ed8; }
+
+  .checkpoint {
+    background: var(--confirm-bg);
+    border: 1px solid var(--confirm);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 12px;
+    color: var(--confirm);
+    margin-top: 6px;
+  }
+
+  .no-items-msg {
+    font-size: 12px;
+    color: var(--muted);
+    padding: 8px 10px;
+    background: #f9fafb;
+    border-radius: 6px;
+    border: 1px dashed var(--border);
+  }
+
+  .settings-footer {
+    padding: 10px 16px;
+    border-top: 1px solid var(--border);
+    font-size: 11px;
+    color: var(--muted);
+    background: #f9fafb;
+  }
+
+  /* OCR 결과 표시 */
+  .ocr-area { text-align: left; margin-top: 10px; }
+  .ocr-status {
+    font-size: 13px;
+    padding: 6px 10px;
+    border-radius: 6px;
+    margin-bottom: 8px;
+    display: inline-block;
+  }
+  .ocr-status.processing { background: #dbeafe; color: #1d4ed8; }
+  .ocr-status.done { background: #f0fdf4; color: #16a34a; }
+  .ocr-status.error { background: #fef2f2; color: #dc2626; }
+  .ocr-status.not-found { background: #fffbeb; color: #b45309; }
+  .ocr-dim-list { margin-bottom: 8px; }
+  .ocr-tol-info {
+    margin-bottom: 8px;
+    font-size: 12px;
+  }
+  .ocr-tol-info .ocr-tol-item {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    background: #fef3c7;
+    border: 1px solid #f59e0b;
+    border-radius: 6px;
+    padding: 6px 10px;
+    margin-bottom: 4px;
+  }
+  .ocr-tol-info .ocr-tol-none {
+    color: #92400e;
+    font-style: italic;
+    padding: 4px 0;
+  }
+  .ocr-dimname {
+    margin-bottom: 8px;
+    font-size: 12px;
+  }
+  .ocr-dimname .ocr-dimname-item {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    background: #ede9fe;
+    border: 1px solid #a78bfa;
+    border-radius: 6px;
+    padding: 6px 10px;
+    margin-bottom: 4px;
+  }
+  .ocr-dimname .ocr-dimname-none {
+    color: #6d28d9;
+    font-style: italic;
+    padding: 4px 0;
+  }
+  .ocr-dim-item {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    border-radius: 6px;
+    padding: 6px 10px;
+    margin-bottom: 4px;
+    font-size: 13px;
+  }
+  .ocr-dim-type { font-weight: 600; color: #16a34a; min-width: 70px; }
+  .ocr-dim-value { color: #1a1d21; font-family: "Courier New", monospace; font-weight: 600; }
+  .ocr-warning {
+    background: #fffbeb;
+    color: #b45309;
+    border: 1px solid #fde68a;
+    border-radius: 6px;
+    padding: 8px 10px;
+    margin-bottom: 8px;
+    font-size: 13px;
+  }
+  .ocr-full-text-details {
+    margin-top: 6px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .ocr-full-text-details summary {
+    padding: 6px 10px;
+    background: #f9fafb;
+    cursor: pointer;
+    font-size: 12px;
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+  }
+  .ocr-full-text-details summary:hover { background: #f3f4f6; }
+  .ocr-full-text {
+    padding: 10px 12px;
+    background: #fafbfc;
+    font-size: 12px;
+    color: #374151;
+    border: 1px solid var(--border);
+    border-radius: 0 0 6px 6px;
+    max-height: 200px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    font-family: "Courier New", monospace;
+  }
+
+  /* 캡처 이미지 위 ①②③ 마커 오버레이 */
+  .capture-marker-overlay { position: relative; display: none; margin-top: 8px; }
+  .capture-marker-overlay.show { display: inline-block; max-width: 100%; }
+  .capture-marker-img { max-height: 320px; width: auto; max-width: 100%; border-radius: 6px; object-fit: contain; background: #fafbfc; border: 1px solid var(--border); display: none; }
+  .capture-marker-overlay.show .capture-marker-img { display: block; }
+  .capture-marker-layer {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    pointer-events: none; overflow: visible;
+  }
+  .capture-marker {
+    position: absolute;
+    display: flex; align-items: center; justify-content: center;
+    width: 30px; height: 30px;
+    border-radius: 50%;
+    background: var(--bad);
+    color: #fff;
+    font-size: 14px; font-weight: 700;
+    box-shadow: 0 2px 7px rgba(0,0,0,0.4);
+    transform: translate(-50%, -50%);
+    z-index: 2;
+  }
+  .capture-marker.normal { background: var(--ok); box-shadow: 0 2px 7px rgba(22,163,74,0.4); }
+  .capture-marker-line {
+    position: absolute;
+    top: 0; left: 50%;
+    width: 1px; height: 100%;
+    background: var(--bad);
+    transform: translateX(-0.5px);
+    z-index: 1;
+  }
+  .capture-marker.normal .capture-marker-line { background: var(--ok); }
+  [hidden] { display: none !important; }
+  .status-line:empty { display: none; }
+  #choose-drawing, #choose-capture { font-size: 15px; padding: 10px 15px; }
+</style>
+</head>
+<body>
+
+<!-- 헤더 -->
+<div class="app-header">
+  <div>
+    <h1>DrawCheck | 도면 비교</h1>
+  </div>
+  <button class="gear-btn" id="gear-btn" title="설정 (고급 패널)" aria-label="고급 설정">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="3"/>
+      <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>
+    </svg>
+  </button>
+</div>
+
+<!-- 업로드 영역 -->
+<div class="upload-grid">
+  <!-- 기준 도면 (기준도면.jpg, 1회) -->
+  <div class="drop-zone" id="zone-drawing">
+    <button type="button" class="btn-add" id="choose-drawing">기준 도면 올리기</button>
+    <input type="file" id="file-drawing" accept="image/*">
+    <div id="drawing-preview"></div>
+    <button type="button" class="btn-add" id="clear-drawing" hidden>기준 도면 지우기</button>
+  </div>
+
+  <!-- CATIA 작업 화면 캡처 (정상도면.png 또는 오류도면.png) -->
+  <div class="drop-zone" id="zone-capture">
+    <button type="button" class="btn-add" id="choose-capture">CATIA 작업 화면 올리기</button>
+    <input type="file" id="file-capture" accept="image/*">
+    <div id="capture-preview"></div>
+    <button type="button" class="btn-add" id="clear-capture" hidden>작업 화면 지우기</button>
+    <div id="capture-marker-overlay" class="capture-marker-overlay">
+      <img class="capture-marker-img" id="capture-marker-img" alt="CATIA 작업 화면">
+      <div id="capture-markers" class="capture-marker-layer"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 상태 -->
+<div class="status-line" id="status" aria-live="polite"></div>
+
+<!-- 결과 -->
+<div class="results empty" id="results">
+  <div id="error-cards-wrap"></div>
+  <div id="confirm-banner"></div>
+
+  <div class="section-title">비교 결과</div>
+  <table class="cmp" id="cmp-table"></table>
+  <div class="summary" id="summary"></div>
+</div>
+
+<!-- 기본 화면에는 설정 버튼 외 추가 UI 없음. 고급 기능은 설정 패널 안에만. -->
+
+<!-- 설정 오버레이 + 패널 (초기엔 닫힘) -->
+<div class="settings-overlay" id="settings-overlay"></div>
+<div class="settings-panel" id="settings-panel">
+  <div class="panel-header">
+    <h2>고급 설정</h2>
+    <button class="panel-close" id="panel-close" aria-label="설정 닫기">&times;</button>
+  </div>
+  <div class="panel-body">
+
+    <!-- 수동 치수 입력 -->
+    <div class="settings-section">
+      <h3>수동 치수 입력</h3>
+      
+      <div id="manual-items-wrap">
+        <div class="no-items-msg" id="manual-no-items">아직 입력된 기준 치수가 없습니다. 아래 '항목 추가'로 직접 입력하세요.</div>
+        <div id="manual-list"></div>
+      </div>
+      <button class="btn-add" id="mi-add">+ 항목 추가</button>
+      <div class="checkpoint" id="manual-checkpoint" style="display:none;"></div>
+    </div>
+
+    <!-- 단위·공차 설정 -->
+    <div class="settings-section">
+      <h3>수동 입력 단위 · 공차</h3>
+      <p class="help">새 수동 입력 항목에 적용됩니다.</p>
+      <div class="setting-row">
+        <label>기본 단위</label>
+        <select id="setting-unit">
+          <option value="mm">mm</option>
+          <option value="cm">cm</option>
+          <option value="m">m</option>
+          <option value="in">in (인치)</option>
+        </select>
+      </div>
+      <div class="setting-row">
+        <label>기본 공차 +</label>
+        <input type="number" id="setting-tol-plus" class="unit-input" value="0.10" step="0.01" min="0">
+        <span style="color:var(--muted);font-size:12px;">mm</span>
+      </div>
+      <div class="setting-row">
+        <label>기본 공차 −</label>
+        <input type="number" id="setting-tol-minus" class="unit-input" value="0.10" step="0.01" min="0">
+        <span style="color:var(--muted);font-size:12px;">mm</span>
+      </div>
+    </div>
+
+    <!-- 검증 상태 -->
+    <div class="settings-section">
+      <h3>파일 등록 상태</h3>
+      <div class="setting-row">
+        <label>기준 도면</label>
+        <span id="setting-drawing-status" style="color:var(--muted);font-size:12px;">처리 전</span>
+      </div>
+      <div class="setting-row">
+        <label>작업 화면</label>
+        <span id="setting-capture-status" style="color:var(--muted);font-size:12px;">처리 전</span>
+      </div>
+      <div class="checkpoint" id="setting-validation-checkpoint" style="display:none;"></div>
+    </div>
+
+    <!-- 수동 치수 입력 (유지) -->
+
+
+  </div>
+  <div class="settings-footer">고급 설정은 브라우저에만 임시 저장됩니다. 페이지를 새로고침하면 초기화됩니다.</div>
+</div>
+
+<script src="compare.js"></script>
+<script src="dom-utils.js"></script>
+<script src="mdc-flow.js"></script>
+<script>
+// ===================== DOM =====================
+
+const zoneDrawing = $("zone-drawing");
+const zoneCapture = $("zone-capture");
+const fileDrawing = $("file-drawing");
+const fileCapture = $("file-capture");
+const drawingPreview = $("drawing-preview");
+const capturePreview = $("capture-preview");
+const captureMarkerOverlay = $("capture-marker-overlay");
+const captureMarkerImg = $("capture-marker-img");
+const captureMarkers = $("capture-markers");
+const resultsEl = $("results");
+const statusEl = $("status");
+const cmpTable = $("cmp-table");
+const summaryEl = $("summary");
+const errorCardsWrap = $("error-cards-wrap");
+const confirmBanner = $("confirm-banner");
+const gearBtn = $("gear-btn");
+const settingsPanel = $("settings-panel");
+const settingsOverlay = $("settings-overlay");
+const panelClose = $("panel-close");
+const settingDrawingStatus = $("setting-drawing-status");
+const settingCaptureStatus = $("setting-capture-status");
+const settingValidationCheckpoint = $("setting-validation-checkpoint");
+
+// ===================== 업로드 핸들러 =====================
+zoneDrawing.addEventListener("click", e => { if (e.target !== fileDrawing) fileDrawing.click(); });
+zoneCapture.addEventListener("click", e => { if (e.target !== fileCapture) fileCapture.click(); });
+$("choose-drawing").addEventListener("click", e => { e.stopPropagation(); fileDrawing.click(); });
+$("choose-capture").addEventListener("click", e => { e.stopPropagation(); fileCapture.click(); });
+
+["dragover", "dragenter"].forEach((ev) => {
+  zoneDrawing.addEventListener(ev, (e) => { e.preventDefault(); zoneDrawing.classList.add("dragover"); });
+  zoneCapture.addEventListener(ev, (e) => { e.preventDefault(); zoneCapture.classList.add("dragover"); });
+});
+["dragleave", "drop"].forEach((ev) => {
+  zoneDrawing.addEventListener(ev, () => zoneDrawing.classList.remove("dragover"));
+  zoneCapture.addEventListener(ev, () => zoneCapture.classList.remove("dragover"));
+});
+zoneDrawing.addEventListener("drop", (e) => {
+  e.preventDefault();
+  zoneDrawing.classList.remove("dragover");
+  if (e.dataTransfer.files.length) handleDrawingUpload(e.dataTransfer.files[0]);
+});
+zoneCapture.addEventListener("drop", (e) => {
+  e.preventDefault();
+  zoneCapture.classList.remove("dragover");
+  if (e.dataTransfer.files.length) handleCaptureUpload(e.dataTransfer.files[0]);
+});
+fileDrawing.addEventListener("change", () => {
+  const file = fileDrawing.files[0];
+  fileDrawing.value = "";
+  if (file) handleDrawingUpload(file);
+});
+fileCapture.addEventListener("change", () => {
+  const file = fileCapture.files[0];
+  fileCapture.value = "";
+  if (file) handleCaptureUpload(file);
+});
+
+$("clear-drawing").addEventListener("click", e => { e.stopPropagation(); handleDrawingUpload(null); });
+$("clear-capture").addEventListener("click", e => { e.stopPropagation(); handleCaptureUpload(null); });
+
+// ===================== CATIA 캡처 업로드 (새로 올릴 때마다 자동 비교) =====================
+function buildCaptureItems(captureFile) {
+  if (!state.drawingItems || state.drawingItems.length === 0) return [];
+  // 인식 미장착이므로 모든 항목 model=null → 확인 필요
+  return state.drawingItems.map((it) => ({
+    name: it.name,
+    kind: it.kind,
+    drawing: it.drawing,
+    unit: it.unit,
+    model_unit: it.model_unit || it.unit,
+    tol_plus: it.tol_plus,
+    tol_minus: it.tol_minus,
+    model: null,   // 이미지 인식 미장착 → 값 없음
+  }));
+}
+
+// ===================== 결과 렌더링 =====================
+function renderResults(result, items) {
+  resultsEl.classList.remove("empty");
+  renderErrorCards(result);
+  renderConfirmBanner(result);
+  renderTable(result.rows);
+  renderSummary(result.summary);
+}
+
+function renderErrorCards(result) {
+  const cards = errorCards(result.rows, result.fixes);
+  if (cards.length === 0) {
+    errorCardsWrap.innerHTML = "";
+    return;
+  }
+  errorCardsWrap.innerHTML =
+    `<div class="section-title" style="margin-top:0;border:none;">틀린 위치 / 현재값 → 기준값 / CATIA에서 고치는 방법</div>
+     <div class="error-cards">${cards.map(renderErrorCard).join("")}</div>`;
+}
+
+function renderErrorCard(c) {
+  const missing = c.verdict === "누락";
+  const howToHtml = c.howToFix
+    ? `<div class="ec-how"><div class="how-lbl">CATIA에서 고치는 방법</div>${escapeHtml(c.howToFix)}</div>`
+    : "";
+  return `<div class="error-card ${missing ? "missing" : ""}">
+    <div class="ec-title">${escapeHtml(c.title)} <span style="font-weight:400;color:var(--muted);font-size:12px;">(${c.verdict})</span></div>
+    <div class="ec-row">
+      <span class="ec-chip"><span class="lbl">현재값 (CATIA)</span><br>${escapeHtml(c.current)}</span>
+      <span class="ec-chip"><span class="lbl">기준값 (도면)</span><br>${escapeHtml(c.target)}</span>
+      <span class="ec-chip"><span class="lbl">차이</span><br>${escapeHtml(c.diff)}</span>
+    </div>
+    ${howToHtml}
+  </div>`;
+}
+
+function renderConfirmBanner(result) {
+  if (result.summary.unk === 0) { confirmBanner.innerHTML = ""; return; }
+  confirmBanner.innerHTML = `<div class="confirm-banner">⚠ 확인 필요 ${result.summary.unk}개 — 설정에서 치수를 확인해 주세요.</div>`;
+}
+
+function renderTable(rows) {
+  cmpTable.innerHTML = `<thead><tr>
+    <th>검토 항목</th><th>설계 도면</th><th>모델링 결과</th><th>차이</th><th>판정</th>
+  </tr></thead><tbody>${rows.map(renderRow).join("")}</tbody>`;
+}
+
+function renderRow(r) {
+  const vClass = r.verdict === "일치" ? "ok"
+    : r.verdict === "불일치" ? "bad"
+    : r.verdict === "누락" ? "warn"
+    : "confirm";
+  const note = r.note ? `<br><span style="color:var(--muted);font-size:11px;">${escapeHtml(r.note)}</span>` : "";
+  return `<tr>
+    <td><strong>${escapeHtml(r.name)}</strong></td>
+    <td>${escapeHtml(r.drawing)}${r._drawingNote || ""}</td>
+    <td>${escapeHtml(r.model ?? "—")}${note}</td>
+    <td>${escapeHtml(r.diff)}</td>
+    <td class="verdict ${vClass}">${r.verdict}</td>
+  </tr>`;
+}
+
+function renderSummary(s) {
+  summaryEl.textContent = "";
+}
+
+// 초기 상태 표시 (DOM 상수 정의 후)
+if (typeof updateSettingsStatus === 'function') updateSettingsStatus();
+
+// ===================== 설정 패널 (열기/닫기) =====================
+gearBtn.addEventListener("click", toggleSettings);
+panelClose.addEventListener("click", toggleSettings);
+settingsOverlay.addEventListener("click", toggleSettings);
+
+function toggleSettings() {
+  const open = !settingsPanel.classList.contains("open");
+  settingsPanel.classList.toggle("open", open);
+  settingsOverlay.classList.toggle("open", open);
+  gearBtn.classList.toggle("open", open);
+}
+
+// ===================== 수동 치수 입력 (설정 패널 내) =====================
+const manualList = $("manual-list");
+const manualNoItems = $("manual-no-items");
+const manualCheckpoint = $("manual-checkpoint");
+const miAdd = $("mi-add");
+const settingUnit = $("setting-unit");
+const settingTolPlus = $("setting-tol-plus");
+const settingTolMinus = $("setting-tol-minus");
+
+let manualItemIdCounter = 0;
+
+function renderManualItems() {
+  if (state.drawingItems && state.drawingItems.length > 0) {
+    manualNoItems.style.display = "none";
+    manualList.innerHTML = state.drawingItems.map((it, idx) =>
+      manualItemHtml(it, idx)).join("");
+  } else {
+    manualNoItems.style.display = "block";
+    manualList.innerHTML = "";
+  }
+}
+
+function manualItemHtml(it, idx) {
+  const tolP = it.tol_plus != null ? it.tol_plus : "";
+  const tolM = it.tol_minus != null ? it.tol_minus : "";
+  return `<div class="manual-item" data-idx="${idx}">
+    <div class="mi-header">
+      <span class="mi-name">${escapeHtml(it.name)}</span>
+      <button class="mi-delete" data-act="delete" data-idx="${idx}" title="이 항목 삭제">&times;</button>
+    </div>
+    <div class="mi-row">
+      <span>기준값</span>
+      <input type="number" class="mi-drawing" data-idx="${idx}" value="${it.drawing ?? ""}" step="0.01" min="0">
+      <span>단위</span>
+      <select class="mi-unit" data-idx="${idx}">
+        ${["mm","cm","m","in"].map(u => `<option value="${u}" ${it.unit === u ? "selected" : ""}>${u}</option>`).join("")}
+      </select>
+    </div>
+    <div class="mi-row">
+      <span>공차 +</span>
+      <input type="number" class="mi-tol-plus" data-idx="${idx}" value="${tolP}" step="0.01" min="0">
+      <span>공차 −</span>
+      <input type="number" class="mi-tol-minus" data-idx="${idx}" value="${tolM}" step="0.01" min="0">
+      <span style="color:var(--muted);font-size:11px;">mm</span>
+    </div>
+  </div>`;
+}
+
+function collectDrawingItemsFromManual() {
+  const rows = manualList.querySelectorAll(".manual-item");
+  const items = [];
+  rows.forEach((row) => {
+    const idx = +row.dataset.idx;
+    const nameEl = row.querySelector(".mi-name");
+    const drawingEl = row.querySelector(".mi-drawing");
+    const unitEl = row.querySelector(".mi-unit");
+    const tpEl = row.querySelector(".mi-tol-plus");
+    const tmEl = row.querySelector(".mi-tol-minus");
+    const name = nameEl ? nameEl.textContent.trim() : "";
+    const drawing = drawingEl ? parseFloat(drawingEl.value) : NaN;
+    const unit = unitEl ? unitEl.value : "mm";
+    const tol_plus = tpEl ? (tpEl.value !== "" ? parseFloat(tpEl.value) : null) : null;
+    const tol_minus = tmEl ? (tmEl.value !== "" ? parseFloat(tmEl.value) : null) : null;
+    if (!name) return;
+    items.push({
+      name,
+      kind: "dim",
+      drawing: isNaN(drawing) ? null : drawing,
+      unit,
+      model_unit: unit,
+      tol_plus,
+      tol_minus,
+    });
+  });
+  return items;
+}
+
+function applyDrawingItemsToState(items) {
+  // 공집합이면 drawingItems=null (비교 불가)
+  state.drawingItems = items.length > 0 ? items : null;
+  renderManualItems();
+  updateManualCheckpoint();
+}
+
+function updateManualCheckpoint() {
+  if (state.drawingItems && state.drawingItems.length > 0) {
+    const names = state.drawingItems.map(it => it.name).join(", ");
+    manualCheckpoint.style.display = "block";
+    manualCheckpoint.textContent = `✓ 기준 치수 ${state.drawingItems.length}개 설정됨: ${names}. 캡처 업로드 시 이 값으로 비교합니다.`;
+  } else {
+    manualCheckpoint.style.display = "none";
+  }
+}
+
+// 항목 추가
+miAdd.addEventListener("click", () => {
+  const unit = settingUnit.value;
+  const tp = parseFloat(settingTolPlus.value) || null;
+  const tm = parseFloat(settingTolMinus.value) || null;
+  const newItem = {
+    name: `항목 ${manualItemIdCounter + 1}`,
+    kind: "dim",
+    drawing: null,
+    unit,
+    model_unit: unit,
+    tol_plus: tp,
+    tol_minus: tm,
+  };
+  if (state.drawingItems == null) state.drawingItems = [];
+  state.drawingItems.push(newItem);
+  manualItemIdCounter++;
+  renderManualItems();
+  // 새 항목 이름이 들어간 input에 포커스 (이름 편집 유도)
+  const lastRow = manualList.lastElementChild;
+  if (lastRow) {
+    const nameEl = lastRow.querySelector(".mi-name");
+    if (nameEl) nameEl.textContent = `항목 ${manualItemIdCounter}`;
+  }
+  updateManualCheckpoint();
+  // 자동 저장: drawingItems 변경 → state 반영
+  state.drawingItems = state.drawingItems.filter(it => it != null);
+});
+
+// 삭제
+manualList.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-act='delete']");
+  if (!btn) return;
+  const idx = +btn.dataset.idx;
+  if (state.drawingItems) {
+    state.drawingItems.splice(idx, 1);
+    if (state.drawingItems.length === 0) state.drawingItems = null;
+  }
+  renderManualItems();
+  updateManualCheckpoint();
+});
+
+// 입력 변경 시 실시간 반영 (drawing 값, 단위, 공차)
+manualList.addEventListener("input", (e) => {
+  const row = e.target.closest(".manual-item");
+  if (!row) return;
+  const idx = +row.dataset.idx;
+  if (!state.drawingItems || idx < 0 || idx >= state.drawingItems.length) return;
+  const drawingEl = row.querySelector(".mi-drawing");
+  const unitEl = row.querySelector(".mi-unit");
+  const tpEl = row.querySelector(".mi-tol-plus");
+  const tmEl = row.querySelector(".mi-tol-minus");
+  if (drawingEl) {
+    const v = drawingEl.value !== "" ? parseFloat(drawingEl.value) : null;
+    state.drawingItems[idx].drawing = v;
+  }
+  if (unitEl) state.drawingItems[idx].unit = unitEl.value;
+  if (tpEl) state.drawingItems[idx].tol_plus = tpEl.value !== "" ? parseFloat(tpEl.value) : null;
+  if (tmEl) state.drawingItems[idx].tol_minus = tmEl.value !== "" ? parseFloat(tmEl.value) : null;
+  updateManualCheckpoint();
+});
+
+// 기본 단위/공차 설정 변경 → 새로 추가되는 항목에 적용 (기존 항목엔 영향 없음)
+// (기존 항목 공차는 개별 입력값 유지)
+
+// ===================== 유틸리티 =====================
+updateManualCheckpoint();
+resultsEl.classList.add("empty");
+</script>
+</body>
+</html>
